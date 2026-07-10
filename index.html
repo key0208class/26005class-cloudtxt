@@ -3,14 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🌟 雲教室文字雲 — 課堂即時互動工具</title>
-    <meta name="description" content="專為課堂設計的即時文字雲互動工具，學生輸入詞彙，老師畫面即時更新文字雲。">
+    <title>🌟 雲教室文字雲 v1.0.4 — 課堂即時互動工具</title>
+    <meta name="description" content="專為課堂設計的即時文字雲互動工具，結合NLP智慧萃取與原句呈現。">
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- WordCloud2.js CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js"></script>
+    <!-- QRCode.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <!-- Firebase App and Database (SDK v10 Compat) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
@@ -18,16 +20,18 @@
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
         body {
             font-family: 'Noto Sans TC', sans-serif;
-            background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 50%, #f0f9ff 100%);
+            background-color: #0f172a; /* 更深邃的星空藍黑 */
+            color: #f8fafc;
             min-height: 100vh;
+            overflow-x: hidden;
         }
         #wordcloud-container {
             position: relative;
             width: 100%;
             height: 500px;
-            background: #ffffff;
+            background: #1e293b; 
             border-radius: 1rem;
-            box-shadow: inset 0 2px 8px rgba(0,0,0,0.06);
+            box-shadow: inset 0 4px 20px rgba(0,0,0,0.6);
             overflow: hidden;
         }
         canvas {
@@ -35,76 +39,106 @@
             width: 100%;
             height: 100%;
         }
-        .cloud-status-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            display: inline-block;
-        }
+        
+        /* 狀態燈號動畫 */
+        .cloud-status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
         .dot-connected { background: #10b981; animation: pulse-green 2s infinite; }
         .dot-disconnected { background: #ef4444; }
-        .dot-connecting { background: #f59e0b; animation: pulse-amber 1s infinite; }
-        @keyframes pulse-green {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
-            50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-        }
-        @keyframes pulse-amber {
-            0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-            50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
-        }
+        .dot-connecting { background: #0ea5e9; animation: pulse-cyan 1s infinite; }
+        @keyframes pulse-green { 0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); } 50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); } }
+        @keyframes pulse-cyan { 0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.4); } 50% { box-shadow: 0 0 0 6px rgba(14, 165, 233, 0); } }
+        
+        /* 排行榜標籤 */
         .word-tag {
             display: inline-flex;
             align-items: center;
             gap: 4px;
-            padding: 4px 12px;
+            padding: 6px 14px;
             border-radius: 9999px;
-            font-size: 0.75rem;
-            font-weight: 600;
+            font-size: 0.8rem;
+            font-weight: 700;
             border: 1px solid;
+            transition: all 0.2s ease;
+            cursor: default;
         }
+        .word-tag:hover { transform: translateY(-2px) scale(1.05); filter: brightness(1.2); }
+        
+        /* 遊戲化回饋粒子動畫 */
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+            font-weight: bold;
+            font-size: 1.2rem;
+            text-shadow: 0 0 8px currentColor;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.5); opacity: 1; }
+            100% { transform: translateY(-60px) scale(1.5); opacity: 0; }
+        }
+
+        /* QR 按鈕心跳特效 */
+        .btn-pulse { animation: softPulse 2s infinite; }
+        @keyframes softPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+
+        /* Toast 彈窗 */
         .toast {
-            position: fixed;
-            bottom: 1.5rem;
-            right: 1.5rem;
-            padding: 0.75rem 1.25rem;
-            border-radius: 0.75rem;
-            font-size: 0.875rem;
-            font-weight: 600;
-            z-index: 50;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.15);
-            transform: translateY(100px);
-            opacity: 0;
-            transition: all 0.3s ease;
+            position: fixed; bottom: 2rem; right: 2rem;
+            padding: 1rem 1.5rem; border-radius: 1rem;
+            font-size: 0.9rem; font-weight: 700; z-index: 100;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+            transform: translateY(100px); opacity: 0;
+            transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
         }
         .toast.show { transform: translateY(0); opacity: 1; }
+        
+        /* 隱藏原生卷軸 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
     </style>
 </head>
-<body class="text-gray-800 flex flex-col min-h-screen">
+<body class="flex flex-col min-h-screen">
+
+    <!-- QR Code Modal (遊戲化彈窗設計) -->
+    <div id="qr-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md transition-opacity">
+        <div class="bg-slate-800 border-2 border-cyan-500/50 p-8 rounded-3xl shadow-[0_0_40px_rgba(6,182,212,0.3)] flex flex-col items-center gap-5 w-11/12 max-w-sm relative transform scale-100 transition-transform">
+            <button onclick="closeQRModal()" class="absolute top-4 right-5 text-slate-400 hover:text-cyan-400 text-3xl font-black transition-colors">&times;</button>
+            <div class="bg-cyan-500/20 p-3 rounded-full text-cyan-400 text-2xl mb-[-10px]"><i class="fa-solid fa-mobile-screen-button"></i></div>
+            <h3 class="text-cyan-400 font-black text-xl tracking-wider">學生掃碼加入</h3>
+            <p class="text-sm text-slate-300 text-center font-bold">拿出手機掃描下方條碼<br>立刻加入本堂課即時互動！</p>
+            <div id="qrcode-container" class="bg-white p-4 rounded-2xl shadow-inner"></div>
+            <p class="text-xs text-slate-500 mt-2 text-center">佈署網址連結：<br><span id="qr-url-text" class="text-cyan-500/80 break-all select-all font-mono mt-1 block"></span></p>
+        </div>
+    </div>
 
     <!-- Header -->
-    <header class="bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-500 text-white shadow-lg py-5 px-4">
-        <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+    <header class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white shadow-xl border-b border-slate-700 py-4 px-4 relative overflow-hidden">
+        <div class="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9IjEiIGZpbGw9InJnYmEoMjU1LDI1NSwyNTUsMC4wNSkiLz48L3N2Zz4=')] opacity-50"></div>
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 relative z-10">
             <div class="flex items-center gap-3">
-                <div class="bg-white/20 backdrop-blur text-white p-2.5 rounded-2xl text-2xl shadow">
-                    ☁️
+                <div class="bg-cyan-500/20 border border-cyan-400/50 text-cyan-400 p-2.5 rounded-2xl text-2xl shadow-[0_0_15px_rgba(34,211,238,0.3)]">
+                    🚀
                 </div>
                 <div>
-                    <h1 class="text-2xl md:text-3xl font-black tracking-wide">雲教室文字雲 WordCloud</h1>
-                    <p class="text-teal-100 text-sm mt-0.5">專為阿翰老師設計的課堂互動與教材製作神器！✨</p>
+                    <h1 class="text-2xl md:text-3xl font-black tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-emerald-400 drop-shadow-md">雲教室文字雲 v1.0.4</h1>
+                    <p class="text-slate-400 text-xs md:text-sm mt-1 font-bold">專為阿翰老師設計｜原句呈現 × NLP智慧統計</p>
                 </div>
             </div>
-            <!-- Cloud Status Indicator -->
+            
             <div class="flex items-center gap-3">
-                <div id="cloud-status-badge" class="flex items-center gap-2 bg-white/20 backdrop-blur px-4 py-2 rounded-full text-sm font-bold">
+                <div id="cloud-status-badge" class="flex items-center gap-2 bg-slate-800 border border-slate-600 px-4 py-2 rounded-full text-sm font-bold shadow-inner">
                     <span class="cloud-status-dot dot-connecting" id="status-dot"></span>
-                    <span id="status-text">連線中...</span>
+                    <span id="status-text" class="text-slate-300">連線中...</span>
                 </div>
-                <div class="flex gap-2">
-                    <button onclick="switchTab('local')" id="tab-local" class="px-5 py-2 rounded-full font-bold bg-white text-teal-700 shadow transition-all duration-200">
-                        <i class="fa-solid fa-file-lines mr-1.5"></i>單機教材製作
+                <!-- 頁籤切換 -->
+                <div class="flex gap-2 bg-slate-800 p-1 rounded-full border border-slate-700 shadow-inner">
+                    <button onclick="switchTab('local')" id="tab-local" class="px-5 py-2 rounded-full font-bold bg-slate-700 text-slate-200 shadow transition-all duration-200">
+                        單機製作
                     </button>
-                    <button onclick="switchTab('cloud')" id="tab-cloud" class="px-5 py-2 rounded-full font-bold bg-teal-600/50 text-teal-100 hover:bg-teal-600/80 transition-all duration-200">
-                        <i class="fa-solid fa-cloud-bolt mr-1.5"></i>學生即時互動
+                    <button onclick="switchTab('cloud')" id="tab-cloud" class="px-5 py-2 rounded-full font-bold text-slate-400 hover:text-cyan-400 transition-all duration-200">
+                        學生互動
                     </button>
                 </div>
             </div>
@@ -112,108 +146,95 @@
     </header>
 
     <!-- Main Content -->
-    <main class="flex-grow max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <main class="flex-grow max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         <!-- Left Panel: Control & Input -->
-        <section class="lg:col-span-5 flex flex-col gap-5">
+        <section class="lg:col-span-4 xl:col-span-3 flex flex-col gap-5">
             
             <!-- Tab 1: Local Input (單機製作) -->
-            <div id="panel-local" class="bg-white p-5 rounded-2xl shadow-md border border-gray-100 flex flex-col gap-4">
-                <h2 class="text-lg font-bold text-gray-700 flex items-center gap-2">
-                    <span class="text-emerald-500 text-xl">📝</span> 輸入您想分析的文字
+            <div id="panel-local" class="bg-slate-800 p-5 rounded-2xl shadow-2xl border border-slate-700 flex flex-col gap-4">
+                <h2 class="text-lg font-black text-slate-100 flex items-center gap-2">
+                    <span class="text-emerald-400 text-xl">📝</span> 自訂輸入
                 </h2>
-                <div class="text-xs text-gray-500 leading-relaxed bg-emerald-50 p-3 rounded-xl border border-emerald-100">
-                    💡 <strong>使用小秘訣：</strong><br>
-                    1. 直接貼上整篇文章，系統會自動做簡易字詞統計。<br>
-                    2. 用「空格」或「逗號」隔開詞彙。<br>
-                    3. 支援 <code class="bg-emerald-100 px-1 rounded">詞彙:權重</code> 格式（如：<code class="bg-emerald-100 px-1 rounded">台灣:10 珍奶:8 雞排:5</code>）！
+                <div class="text-xs text-slate-400 leading-relaxed bg-slate-900/50 p-3 rounded-xl border border-slate-700">
+                    💡 <strong>使用秘訣：</strong>直接貼上文章，或使用 <code class="text-emerald-400">詞彙:權重</code> 格式（如：台灣:10）。單機模式下文字雲與排行資料相同。
                 </div>
-                <textarea id="text-input" rows="8" class="w-full p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-teal-400 focus:outline-none text-sm leading-relaxed resize-none" placeholder="請在此貼上文章，或輸入：&#10;素養導向:10 探究實作:8 跨領域:8 自主學習:7 合作學習:6 雙語教育:5"></textarea>
-                <button onclick="generateLocalCloud()" id="btn-generate" class="w-full bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white font-bold py-3 px-4 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 flex justify-center items-center gap-2">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i> 點我生成文字雲！
+                <textarea id="text-input" rows="6" class="w-full p-3 bg-slate-900 border border-slate-600 text-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-transparent focus:outline-none text-sm leading-relaxed resize-none" placeholder="請在此貼上文章..."></textarea>
+                <button onclick="generateLocalCloud()" id="btn-generate" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold py-3 px-4 rounded-xl shadow-[0_0_15px_rgba(16,185,129,0.4)] transition-all duration-200 active:scale-95">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> 生成文字雲
                 </button>
             </div>
 
             <!-- Tab 2: Cloud Sync (學生即時互動) -->
-            <div id="panel-cloud" class="hidden bg-white p-5 rounded-2xl shadow-md border border-gray-100 flex flex-col gap-4">
-                <h2 class="text-lg font-bold text-gray-700 flex items-center gap-2">
-                    <span class="text-teal-500 text-xl">⚡</span> 學生即時互動區
-                </h2>
-
-                <!-- Cloud Connection Status -->
-                <div id="cloud-connect-info" class="bg-teal-50 border border-teal-100 rounded-xl p-3 text-xs text-teal-700">
-                    <div class="flex items-center gap-2 font-bold mb-1">
-                        <span class="cloud-status-dot dot-connecting" id="info-dot"></span>
-                        <span id="info-status-text">正在連線到雲端資料庫...</span>
-                    </div>
-                    <p class="text-teal-600">連線成功後，學生可在此頁面即時送出詞彙，老師畫面自動更新文字雲！</p>
+            <div id="panel-cloud" class="hidden bg-slate-800 p-5 rounded-2xl shadow-2xl border border-slate-700 flex flex-col gap-4 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-cyan-500 to-blue-500"></div>
+                
+                <div class="flex justify-between items-center mt-1">
+                    <h2 class="text-lg font-black text-slate-100 flex items-center gap-2">
+                        <span class="text-cyan-400 text-xl">⚡</span> 即時互動
+                    </h2>
+                    <button onclick="showQRModal()" class="btn-pulse bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-[0_0_10px_rgba(6,182,212,0.5)] transition-all flex items-center gap-1.5">
+                        <i class="fa-solid fa-qrcode"></i> 掃碼加入
+                    </button>
                 </div>
 
-                <!-- Student Submission Input -->
-                <div class="flex flex-col gap-3">
-                    <h3 class="font-bold text-gray-700 text-sm">📲 學生詞彙傳送區</h3>
-                    <p class="text-xs text-gray-500">將本網頁連結分享給學生，他們在此輸入詞彙，畫面即時同步更新！</p>
-                    <div class="flex gap-2">
-                        <input id="student-word" type="text" maxlength="15" placeholder="輸入一個有共鳴的詞彙（例：讚啦）" class="flex-grow p-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-teal-400 focus:outline-none text-sm">
-                        <button onclick="submitStudentWord()" id="btn-submit" class="bg-teal-500 hover:bg-teal-600 active:scale-95 text-white font-bold px-5 rounded-xl transition-all duration-150 flex items-center gap-1.5">
-                            <i class="fa-solid fa-paper-plane"></i> 送出
-                        </button>
-                    </div>
-                    <div class="flex justify-between items-center bg-gray-50 p-2.5 rounded-xl text-xs text-gray-600 border border-gray-100">
-                        <span>🗂️ 已收集詞彙：<strong id="cloud-word-count" class="text-teal-600 text-base">0</strong> 筆</span>
-                        <button onclick="clearCloudData()" class="text-red-400 hover:text-red-600 font-bold transition flex items-center gap-1">
-                            <i class="fa-solid fa-trash-can"></i>清空資料（老師）
+                <!-- 學生輸入區 (修正了 Flex 排版，避免按鈕被擠到外面) -->
+                <div class="bg-slate-900/80 p-4 rounded-xl border border-slate-700 flex flex-col gap-3 relative" id="input-area-container">
+                    <label class="font-bold text-cyan-300 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-comment-dots"></i> 發送你的想法！
+                    </label>
+                    <div class="flex gap-2 w-full">
+                        <input id="student-word" type="text" maxlength="30" placeholder="例：05號暑假去日本" class="flex-1 min-w-0 p-3 bg-slate-800 border border-slate-600 text-white rounded-xl focus:ring-2 focus:ring-cyan-500 focus:outline-none text-sm placeholder-slate-500 transition-all font-bold">
+                        <button onclick="submitStudentWord(event)" id="btn-submit" class="shrink-0 bg-cyan-600 hover:bg-cyan-500 active:scale-90 text-white font-black px-4 rounded-xl transition-all shadow-lg flex items-center justify-center">
+                            送出
                         </button>
                     </div>
                 </div>
 
-                <!-- QR Hint -->
-                <div class="bg-amber-50 border border-amber-100 rounded-xl p-3 text-xs text-amber-700">
-                    <strong>📱 如何分享給學生？</strong><br>
-                    複製本頁網址，透過 LINE、學校系統或投影機 QR Code，讓學生開啟即可參與！
+                <div class="flex justify-between items-center bg-slate-900 p-3 rounded-xl text-xs text-slate-400 border border-slate-700">
+                    <span class="font-bold">🗂️ 收集總數：<strong id="cloud-word-count" class="text-cyan-400 text-lg ml-1 font-black">0</strong></span>
+                    <button onclick="clearCloudData()" class="text-red-400 hover:text-red-300 bg-red-900/20 hover:bg-red-900/50 px-2 py-1.5 rounded font-bold transition flex items-center gap-1">
+                        <i class="fa-solid fa-trash-can"></i>清空(限老師)
+                    </button>
                 </div>
             </div>
 
             <!-- Style Controls -->
-            <div class="bg-white p-5 rounded-2xl shadow-md border border-gray-100 flex flex-col gap-4">
-                <h2 class="text-base font-bold text-gray-700 flex items-center gap-2">
-                    <span class="text-teal-500 text-lg">🎨</span> 視覺化風格調整
+            <div class="bg-slate-800 p-5 rounded-2xl shadow-xl border border-slate-700 flex flex-col gap-4">
+                <h2 class="text-base font-black text-slate-100 flex items-center gap-2">
+                    <span class="text-indigo-400 text-lg">🎨</span> 視覺面板
                 </h2>
-                <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="grid grid-cols-1 gap-3 text-xs">
                     <div>
-                        <label class="block text-gray-500 font-bold mb-1">色彩主題</label>
-                        <select id="style-theme" onchange="redrawCloud()" class="w-full p-2 border border-gray-200 rounded-lg bg-gray-50 focus:ring-2 focus:ring-teal-300 focus:outline-none">
-                            <option value="classic">🍬 馬卡龍繽紛</option>
-                            <option value="ocean">🌊 蔚藍海洋</option>
-                            <option value="forest">🌿 森林大地</option>
-                            <option value="sunset">🌅 暖陽晚霞</option>
-                            <option value="neon">🌃 賽博霓虹</option>
+                        <label class="block text-slate-400 font-bold mb-1">色彩主題 (發光特效)</label>
+                        <select id="style-theme" onchange="redrawCloud()" class="w-full p-2.5 border border-slate-600 rounded-lg bg-slate-700 text-white font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none cursor-pointer">
+                            <option value="cyberpunk">🌃 賽博龐克 (推薦)</option>
+                            <option value="neon">💫 螢光派聚</option>
+                            <option value="ocean">🌊 深海探險</option>
+                            <option value="sunset">🌅 烈焰黃昏</option>
                         </select>
                     </div>
-                    <div>
-                        <label class="block text-gray-500 font-bold mb-1">文字形狀</label>
-                        <select id="style-shape" onchange="redrawCloud()" class="w-full p-2 border border-gray-200 rounded-lg bg-gray-50 focus:ring-2 focus:ring-teal-300 focus:outline-none">
-                            <option value="circle">⭕ 經典圓形</option>
-                            <option value="cardioid">❤️ 浪漫心形</option>
-                            <option value="diamond">💎 璀璨鑽石</option>
-                            <option value="square">⬜ 方正格矩</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-gray-500 font-bold mb-1">文字旋轉機率</label>
-                        <select id="style-rotation" onchange="redrawCloud()" class="w-full p-2 border border-gray-200 rounded-lg bg-gray-50 focus:ring-2 focus:ring-teal-300 focus:outline-none">
-                            <option value="0">— 完全水平 (0°)</option>
-                            <option value="0.5">↻ 水平與垂直交錯</option>
-                            <option value="1">🌀 任意旋轉</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-gray-500 font-bold mb-1">字體大小縮放</label>
-                        <div class="flex items-center gap-2 mt-1">
-                            <span class="text-gray-400 text-xs">小</span>
-                            <input id="style-size" type="range" min="5" max="35" value="15" onchange="redrawCloud()" class="flex-grow accent-teal-500">
-                            <span class="text-gray-400 text-xs">大</span>
+                    <div class="grid grid-cols-2 gap-3 mt-1">
+                        <div>
+                            <label class="block text-slate-400 font-bold mb-1">形狀</label>
+                            <select id="style-shape" onchange="redrawCloud()" class="w-full p-2 border border-slate-600 rounded-lg bg-slate-700 text-white focus:outline-none">
+                                <option value="circle">⭕ 圓形</option>
+                                <option value="cardioid">❤️ 心形</option>
+                                <option value="diamond">💎 鑽石</option>
+                            </select>
                         </div>
+                        <div>
+                            <label class="block text-slate-400 font-bold mb-1">旋轉</label>
+                            <select id="style-rotation" onchange="redrawCloud()" class="w-full p-2 border border-slate-600 rounded-lg bg-slate-700 text-white focus:outline-none">
+                                <option value="0">0° (水平)</option>
+                                <option value="0.5">交錯</option>
+                                <option value="1">任意</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mt-1">
+                        <label class="block text-slate-400 font-bold mb-1">原句字體縮放</label>
+                        <input id="style-size" type="range" min="10" max="40" value="20" onchange="redrawCloud()" class="w-full accent-indigo-500 cursor-pointer">
                     </div>
                 </div>
             </div>
@@ -221,20 +242,22 @@
         </section>
 
         <!-- Right Panel: WordCloud Display & Output -->
-        <section class="lg:col-span-7 flex flex-col gap-4">
+        <section class="lg:col-span-8 xl:col-span-9 flex flex-col gap-4">
             
-            <!-- Canvas Window -->
-            <div class="bg-white p-5 rounded-2xl shadow-md border border-gray-100 flex-grow flex flex-col gap-4">
-                <div class="flex justify-between items-center">
-                    <h2 class="text-lg font-bold text-gray-700 flex items-center gap-2">
-                        <span class="text-teal-500 text-xl">📊</span> 即時文字雲畫布
+            <div class="bg-slate-800 p-5 rounded-2xl shadow-2xl border border-slate-700 flex-grow flex flex-col gap-4 relative">
+                
+                <!-- 標題列 -->
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <h2 class="text-xl font-black text-slate-100 flex items-center gap-2">
+                        <span class="text-blue-400 text-2xl">☁️</span> 原句互動文字雲
+                        <span class="text-xs font-normal text-slate-400 bg-slate-700 px-2 py-1 rounded-md">學生打什麼，就顯示什麼！</span>
                     </h2>
                     <div class="flex gap-2">
-                        <button onclick="redrawCloud()" class="px-3 py-2 bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-bold rounded-lg shadow-sm transition flex items-center gap-1.5 border border-teal-100">
-                            <i class="fa-solid fa-rotate-right"></i> 重繪
+                        <button onclick="redrawCloud()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 border border-slate-600">
+                            <i class="fa-solid fa-rotate-right"></i> 重新排版
                         </button>
-                        <button onclick="downloadPNG()" class="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-lg shadow transition flex items-center gap-1.5">
-                            <i class="fa-solid fa-download"></i> 匯出 PNG
+                        <button onclick="downloadPNG()" class="px-4 py-2 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white text-xs font-bold rounded-xl shadow-[0_0_10px_rgba(79,70,229,0.4)] transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-camera-retro"></i> 截圖匯出
                         </button>
                     </div>
                 </div>
@@ -244,13 +267,15 @@
                     <canvas id="wordcloud-canvas"></canvas>
                 </div>
 
-                <!-- Live Data List Preview -->
-                <div class="border-t border-gray-100 pt-4">
-                    <h3 class="font-bold text-gray-600 text-sm mb-2">
-                        <i class="fa-solid fa-list-ol text-teal-500 mr-1.5"></i> 詞彙熱度排行（前15名）
+                <!-- 智慧詞彙熱度排行 (NLP 萃取結果) -->
+                <div class="border-t-2 border-dashed border-slate-700 pt-5 mt-2">
+                    <h3 class="font-black text-slate-200 text-base mb-3 flex items-center gap-2">
+                        <div class="bg-orange-500/20 text-orange-400 p-1.5 rounded-lg"><i class="fa-solid fa-fire-flame-curved"></i></div>
+                        智慧詞彙熱度排行
+                        <span class="text-xs font-normal text-slate-400 bg-slate-700 px-2 py-1 rounded-md ml-1">AI自動總結全班名詞重點</span>
                     </h3>
-                    <div id="word-ranking" class="flex flex-wrap gap-2 text-xs min-h-[28px]">
-                        <span class="text-gray-400 italic">尚無詞彙，請在左側輸入或啟動雲端互動！</span>
+                    <div id="word-ranking" class="flex flex-wrap gap-2.5 text-sm min-h-[40px] items-center">
+                        <span class="text-slate-500 italic text-sm">等待輸入資料... AI 將自動為您萃取關鍵詞！</span>
                     </div>
                 </div>
             </div>
@@ -259,18 +284,45 @@
     </main>
 
     <!-- Footer -->
-    <footer class="bg-gray-800 text-gray-400 text-center py-4 text-xs border-t border-gray-700">
-        <p>☁️ 雲教室文字雲 — 專為阿翰老師設計 | 即時互動・文字視覺化・課堂互動神器</p>
+    <footer class="bg-slate-950 text-slate-600 text-center py-5 text-xs border-t border-slate-800 mt-auto font-bold tracking-wide">
+        <p>⚡ 雲教室文字雲 v1.0.4 — 專為阿翰老師設計 | Gamification UX × NLP | <span class="text-slate-500">2026 Edition</span></p>
     </footer>
 
     <!-- Toast Notification -->
-    <div id="toast" class="toast bg-teal-600 text-white"></div>
+    <div id="toast" class="toast bg-cyan-600 text-white"></div>
 
     <!-- Core Script Logic -->
     <script>
         // =====================================================
-        // Firebase 設定（自動連線，無需手動填寫）
+        // 全局設定與變數 (Global State)
         // =====================================================
+        const ADMIN_PWD = "26005"; 
+        
+        // QR Code 目標網址
+        const DEPLOY_URL = "https://key0208class.github.io/26005class-cloudtxt/?tab=cloud";
+
+        let currentTab = 'local';
+        
+        // 狀態分離機制：徹底分開「單機版」與「雲端版」的記憶體，避免切換時互相覆蓋
+        let localCanvasList = [];  // 單機模式的畫布陣列
+        let localRankingList = []; // 單機模式的排行陣列
+        
+        let cloudCanvasList = [];  // 雲端模式的畫布陣列
+        let cloudRankingList = []; // 雲端模式的排行陣列
+        
+        let firebaseDb = null;
+        let isCloudConnected = false;
+        const canvas = document.getElementById('wordcloud-canvas');
+
+        // 配色盤
+        const palettes = {
+            cyberpunk: ['#00F0FF', '#FF003C', '#FCEE0A', '#B5179E', '#39FF14', '#FFFFFF'],
+            neon:      ['#FF1053', '#6C6EA0', '#66C7F4', '#C1CAD6', '#E2D4B7', '#4DFF4D'],
+            ocean:     ['#00B4D8', '#48CAE4', '#90E0EF', '#ADE8F4', '#0077B6', '#E0FBFC'],
+            sunset:    ['#F72585', '#B5179E', '#7209B7', '#4CC9F0', '#F15BB5', '#FFB703']
+        };
+
+        // Firebase 設定
         const firebaseConfig = {
             apiKey: "AIzaSyDWAYHfOK8Av7JrysS3ep01c-pdHtLo_qw",
             authDomain: "cloudtxt-bf352.firebaseapp.com",
@@ -282,43 +334,36 @@
         };
 
         // =====================================================
-        // Global State
+        // NLP 核心演算法：智慧切詞與萃取名詞重點
         // =====================================================
-        let currentTab = 'local';
-        let wordList = [];
-        let firebaseDb = null;
-        let isCloudConnected = false;
-        const canvas = document.getElementById('wordcloud-canvas');
+        function extractKeywords(rawSentences) {
+            let frequencyMap = {};
+            const delimiters = /[，。！？：；、\s（）「」『』～~,.\!\?\:\;()\[\]\{\}"'你我他她的它牠們是一在去到有和與也說想要就都很嗎呢吧嘛喔啊啦欸跟對但又會這那哪誰什麼怎麼哪裡因為所以非常比較太最]/g;
 
-        // Color palettes
-        const palettes = {
-            classic: ['#FF6B6B', '#4ECDC4', '#FFE66D', '#1A535C', '#F7FFF7', '#FF9F1C', '#A29BFE', '#FD79A8'],
-            ocean:   ['#03045E', '#023E8A', '#0077B6', '#0096C7', '#00B4D8', '#48CAE4', '#90E0EF', '#ADE8F4'],
-            forest:  ['#1B4332', '#2D6A4F', '#40916C', '#52B788', '#74C69D', '#95D5B2', '#B7E4C7'],
-            sunset:  ['#F72585', '#B5179E', '#7209B7', '#3F37C9', '#4361EE', '#4CC9F0', '#F15BB5'],
-            neon:    ['#39FF14', '#FF007F', '#00F0FF', '#FFD700', '#FF5733', '#8A2BE2', '#00FF41']
-        };
+            rawSentences.forEach(sentence => {
+                let cleanSentence = sentence.replace(/^\d+(號|號碼)?/, '');
+                let fragments = cleanSentence.split(delimiters)
+                    .map(frag => frag.trim())
+                    .filter(frag => frag.length >= 2 || (sentence.trim().length === 1 && frag.length === 1));
+
+                fragments.forEach(word => {
+                    frequencyMap[word] = (frequencyMap[word] || 0) + 1;
+                });
+            });
+
+            return Object.keys(frequencyMap)
+                .map(k => [k, frequencyMap[k]])
+                .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length);
+        }
 
         // =====================================================
-        // Firebase Initialization (Auto-connect on load)
+        // Firebase 邏輯與即時監聽
         // =====================================================
         function initFirebase() {
-            const databaseURL = firebaseConfig.databaseURL;
-            
-            if (!databaseURL || databaseURL === 'FIREBASE_DATABASE_URL_PLACEHOLDER') {
-                setCloudStatus('error', '⚠️ 資料庫尚未設定');
-                console.warn('Firebase databaseURL not configured.');
-                return;
-            }
-
             try {
-                // Avoid re-initializing if already done
-                if (!firebase.apps.length) {
-                    firebase.initializeApp(firebaseConfig);
-                }
+                if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
                 firebaseDb = firebase.database();
 
-                // Test connection with .info/connected
                 firebaseDb.ref('.info/connected').on('value', (snap) => {
                     if (snap.val() === true) {
                         isCloudConnected = true;
@@ -329,29 +374,32 @@
                     }
                 });
 
-                // Realtime Listener for words
+                // 即時監聽學生送出的資料
                 firebaseDb.ref('words').on('value', (snapshot) => {
                     const data = snapshot.val();
                     if (data) {
-                        const freqMap = {};
-                        Object.values(data).forEach(item => {
-                            if (item && item.word) {
-                                const w = item.word.trim();
-                                if (w) freqMap[w] = (freqMap[w] || 0) + 1;
-                            }
-                        });
-                        wordList = Object.keys(freqMap).map(k => [k, freqMap[k]]).sort((a, b) => b[1] - a[1]);
-                        document.getElementById('cloud-word-count').innerText = Object.keys(data).length;
+                        const rawSentences = Object.values(data)
+                                            .map(item => item && item.word ? item.word.trim() : "")
+                                            .filter(w => w);
+                        
+                        // 【儲存於雲端專屬變數】
+                        const exactCountMap = {};
+                        rawSentences.forEach(s => exactCountMap[s] = (exactCountMap[s] || 0) + 1);
+                        cloudCanvasList = Object.keys(exactCountMap).map(k => [k, exactCountMap[k]]);
+                        cloudRankingList = extractKeywords(rawSentences);
+                        
+                        document.getElementById('cloud-word-count').innerText = rawSentences.length;
+                        
+                        // 只有當前停留在雲端頁籤時，才進行畫面重繪
                         if (currentTab === 'cloud') redrawCloud();
                     } else {
-                        wordList = [];
+                        cloudCanvasList = [];
+                        cloudRankingList = [];
                         document.getElementById('cloud-word-count').innerText = '0';
                         if (currentTab === 'cloud') redrawCloud();
                     }
                 });
-
             } catch (err) {
-                console.error('Firebase init error:', err);
                 setCloudStatus('error', '❌ 連線失敗');
             }
         }
@@ -359,30 +407,45 @@
         function setCloudStatus(type, text) {
             const dot = document.getElementById('status-dot');
             const statusText = document.getElementById('status-text');
-            const infoDot = document.getElementById('info-dot');
-            const infoStatusText = document.getElementById('info-status-text');
-
-            dot.className = 'cloud-status-dot';
-            infoDot.className = 'cloud-status-dot';
-
-            if (type === 'connected') {
-                dot.classList.add('dot-connected');
-                infoDot.classList.add('dot-connected');
-            } else if (type === 'connecting') {
-                dot.classList.add('dot-connecting');
-                infoDot.classList.add('dot-connecting');
-            } else {
-                dot.classList.add('dot-disconnected');
-                infoDot.classList.add('dot-disconnected');
-            }
-
+            dot.className = `cloud-status-dot dot-${type}`;
             statusText.innerText = text;
-            infoStatusText.innerText = text;
         }
 
         // =====================================================
-        // Tab Switching
+        // 互動與特效邏輯
         // =====================================================
+        function createParticle(x, y, text, color) {
+            const el = document.createElement('div');
+            el.className = 'particle';
+            el.innerText = text;
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            el.style.color = color;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 1000);
+        }
+
+        function showQRModal() {
+            const modal = document.getElementById('qr-modal');
+            const container = document.getElementById('qrcode-container');
+            const urlText = document.getElementById('qr-url-text');
+            
+            urlText.innerText = DEPLOY_URL;
+            container.innerHTML = ''; 
+            new QRCode(container, {
+                text: DEPLOY_URL,
+                width: 200, height: 200,
+                colorDark : "#0f172a", colorLight : "#ffffff",
+                correctLevel : QRCode.CorrectLevel.H
+            });
+            modal.classList.remove('hidden');
+        }
+
+        function closeQRModal() {
+            document.getElementById('qr-modal').classList.add('hidden');
+        }
+
+        // 切換頁籤
         function switchTab(tab) {
             currentTab = tab;
             const btnLocal = document.getElementById('tab-local');
@@ -391,22 +454,22 @@
             const panelCloud = document.getElementById('panel-cloud');
 
             if (tab === 'local') {
-                btnLocal.className = "px-5 py-2 rounded-full font-bold bg-white text-teal-700 shadow transition-all duration-200";
-                btnCloud.className = "px-5 py-2 rounded-full font-bold bg-teal-600/50 text-teal-100 hover:bg-teal-600/80 transition-all duration-200";
+                btnLocal.className = "px-5 py-2 rounded-full font-bold bg-slate-600 text-white shadow-lg transition-all duration-200";
+                btnCloud.className = "px-5 py-2 rounded-full font-bold text-slate-400 hover:text-cyan-400 transition-all duration-200";
                 panelLocal.classList.remove('hidden');
                 panelCloud.classList.add('hidden');
-                generateLocalCloud();
+                generateLocalCloud(); // 若切換回單機，讀取並繪製單機的資料
             } else {
-                btnCloud.className = "px-5 py-2 rounded-full font-bold bg-white text-teal-700 shadow transition-all duration-200";
-                btnLocal.className = "px-5 py-2 rounded-full font-bold bg-teal-600/50 text-teal-100 hover:bg-teal-600/80 transition-all duration-200";
+                btnCloud.className = "px-5 py-2 rounded-full font-bold bg-cyan-600 text-white shadow-[0_0_10px_rgba(6,182,212,0.5)] transition-all duration-200";
+                btnLocal.className = "px-5 py-2 rounded-full font-bold text-slate-400 hover:text-emerald-400 transition-all duration-200";
                 panelLocal.classList.add('hidden');
                 panelCloud.classList.remove('hidden');
-                redrawCloud();
+                redrawCloud(); // 若切換回雲端，直接讀取雲端陣列並繪製，資料永不遺失！
             }
         }
 
         // =====================================================
-        // Canvas Resize
+        // WordCloud 畫布繪製邏輯
         // =====================================================
         function resizeCanvas() {
             const container = document.getElementById('wordcloud-container');
@@ -414,35 +477,40 @@
             canvas.height = container.clientHeight;
         }
         window.addEventListener('resize', () => { resizeCanvas(); redrawCloud(); });
-        resizeCanvas();
 
-        // =====================================================
-        // Color Generator
-        // =====================================================
         function getColor(theme) {
-            const colors = palettes[theme] || palettes.classic;
-            return function() {
-                return colors[Math.floor(Math.random() * colors.length)];
-            };
+            const colors = palettes[theme] || palettes.cyberpunk;
+            return function() { return colors[Math.floor(Math.random() * colors.length)]; };
         }
 
-        // =====================================================
-        // Redraw Word Cloud
-        // =====================================================
         function redrawCloud() {
-            const displayList = wordList.length > 0
-                ? wordList
-                : [["文字雲", 12], ["互動教學", 10], ["請輸入詞彙", 8], ["台灣", 8], ["熱情", 6]];
+            // 根據當前頁籤，智慧選擇要拿「雲端資料」還是「單機資料」進行繪製
+            let currentCanvasData = currentTab === 'cloud' ? cloudCanvasList : localCanvasList;
+            let currentRankingData = currentTab === 'cloud' ? cloudRankingList : localRankingList;
+
+            // 如果該模式沒有資料，給予對應的預設提示畫面
+            let displayCanvasList = currentCanvasData.length > 0 ? currentCanvasData : 
+                (currentTab === 'cloud' 
+                    ? [["05號歡迎使用", 1], ["完整的句子會顯示在這裡", 1], ["等待學生連線輸入", 1]] 
+                    : [["貼上文章", 1], ["自由發揮", 1], ["自訂風格", 1]]);
+            
+            let displayRankingList = currentRankingData.length > 0 ? currentRankingData : [["預設標籤", 1]];
 
             const theme = document.getElementById('style-theme').value;
             const shape = document.getElementById('style-shape').value;
             const sizeWeight = parseInt(document.getElementById('style-size').value);
             const rotationProb = parseFloat(document.getElementById('style-rotation').value);
 
-            const maxVal = Math.max(...displayList.map(w => w[1])) || 1;
-            const formattedList = displayList.map(item => {
-                const scaledSize = Math.max(12, (item[1] / maxVal) * sizeWeight * 4);
-                return [item[0], scaledSize];
+            const topKeywords = displayRankingList.slice(0, 3).map(k => k[0]);
+            
+            const formattedList = displayCanvasList.map(item => {
+                let sentence = item[0];
+                let baseCount = item[1];
+                let bonus = 0;
+                topKeywords.forEach(kw => { if (sentence.includes(kw)) bonus += 1; });
+                
+                const scaledSize = Math.max(12, (sizeWeight * 0.8) + ((baseCount - 1) * 8) + (bonus * 6));
+                return [sentence, scaledSize];
             });
 
             WordCloud(canvas, {
@@ -450,102 +518,102 @@
                 gridSize: Math.round(16 * canvas.width / 1024),
                 weightFactor: 1,
                 fontFamily: 'Noto Sans TC, Impact, sans-serif',
+                fontWeight: '900',
                 color: getColor(theme),
                 rotateRatio: rotationProb,
                 rotationSteps: 2,
-                backgroundColor: '#ffffff',
+                backgroundColor: 'transparent',
                 shape: shape,
                 ellipticity: 0.65,
-                drawOutOfBound: false
+                drawOutOfBound: false,
+                shrinkToFit: true,
+                shadowColor: 'rgba(255, 255, 255, 0.4)',
+                shadowBlur: theme === 'cyberpunk' ? 8 : 2
             });
 
-            // Update ranking
-            const sorted = [...displayList].sort((a, b) => b[1] - a[1]).slice(0, 15);
+            // 更新排行榜 UI
             const rankingDiv = document.getElementById('word-ranking');
-            rankingDiv.innerHTML = sorted.map((w, i) => {
-                const colors = ['bg-yellow-50 text-yellow-700 border-yellow-200',
-                                'bg-gray-50 text-gray-600 border-gray-200',
-                                'bg-orange-50 text-orange-700 border-orange-200'];
-                const cls = i < 3 ? colors[i] : 'bg-teal-50 text-teal-700 border-teal-100';
-                return `<span class="word-tag ${cls}">
-                    <span class="opacity-60">#${i + 1}</span>${w[0]}<span class="opacity-50">(${w[1]})</span>
-                </span>`;
-            }).join('');
+            if (currentRankingData.length === 0) {
+                let emptyMsg = currentTab === 'cloud' 
+                    ? '等待學生輸入資料... AI 將自動為您萃取關鍵詞！' 
+                    : '請在左側輸入文字或文章，AI將進行自動萃取！';
+                rankingDiv.innerHTML = `<span class="text-slate-500 italic text-sm">${emptyMsg}</span>`;
+            } else {
+                const sortedRanking = [...displayRankingList].slice(0, 15);
+                rankingDiv.innerHTML = sortedRanking.map((w, i) => {
+                    const colors = [
+                        'border-yellow-400 text-yellow-300 bg-yellow-900/40 shadow-[0_0_8px_rgba(250,204,21,0.5)] scale-110 mx-1',
+                        'border-slate-300 text-slate-200 bg-slate-700/60 shadow-[0_0_6px_rgba(203,213,225,0.4)] scale-105 mx-1',
+                        'border-orange-400 text-orange-300 bg-orange-900/40 shadow-[0_0_6px_rgba(251,146,60,0.4)] scale-105 mx-1'
+                    ];
+                    const cls = i < 3 ? colors[i] : 'border-cyan-800/80 text-cyan-300 bg-cyan-950/50 hover:border-cyan-400';
+                    const icon = i === 0 ? '👑 ' : i === 1 ? '🥈 ' : i === 2 ? '🥉 ' : '';
+                    return `<span class="word-tag ${cls}" title="出現 ${w[1]} 次">
+                        <span class="opacity-50 font-normal text-xs mr-1">#${i + 1}</span> ${icon}${w[0]} 
+                        <span class="bg-black/30 px-1.5 py-0.5 rounded-md ml-1 text-xs">${w[1]}</span>
+                    </span>`;
+                }).join('');
+            }
         }
 
         // =====================================================
-        // Local Mode: Text Parser & Generator
+        // 單機製作模式 (產生邏輯)
         // =====================================================
         function generateLocalCloud() {
             const text = document.getElementById('text-input').value.trim();
             if (!text) {
-                wordList = [["貼上文章", 12], ["自由發揮", 10], ["自訂風格", 8]];
-                redrawCloud();
+                localCanvasList = [];
+                localRankingList = [];
+                if (currentTab === 'local') redrawCloud();
                 return;
             }
 
-            // key:value format
             if (text.includes(':') || text.includes('：')) {
                 const lines = text.split(/[\s,，、\n]+/);
                 const list = [];
                 lines.forEach(line => {
                     const parts = line.split(/[:：]/);
-                    if (parts.length === 2) {
-                        const word = parts[0].trim();
-                        const weight = parseFloat(parts[1].trim());
-                        if (word && !isNaN(weight) && weight > 0) list.push([word, weight]);
+                    if (parts.length === 2 && parts[0].trim() && !isNaN(parseFloat(parts[1]))) {
+                        list.push([parts[0].trim(), parseFloat(parts[1].trim())]);
                     }
                 });
                 if (list.length > 0) {
-                    wordList = list;
-                    redrawCloud();
+                    localCanvasList = list;
+                    localRankingList = list;
+                    if (currentTab === 'local') redrawCloud();
                     return;
                 }
             }
 
-            // Frequency counting
-            const cleanText = text.replace(/[.,\/#!$%\^&\*;:{}=\-_`~()?\"'，。！？：；（）「」『』\n\r]/g, " ");
-            const rawWords = cleanText.split(/[\s]+/);
-            const freqMap = {};
-            rawWords.forEach(word => {
-                const w = word.trim();
-                if (w.length > 1) freqMap[w] = (freqMap[w] || 0) + 1;
-            });
-
-            wordList = Object.keys(freqMap).map(k => [k, freqMap[k]]).sort((a, b) => b[1] - a[1]);
-            redrawCloud();
+            const rawSentences = text.split(/[\n]+/); 
+            const extracted = extractKeywords(rawSentences);
+            localCanvasList = extracted;
+            localRankingList = extracted;
+            if (currentTab === 'local') redrawCloud();
         }
 
         // =====================================================
-        // Cloud Mode: Student Word Submission
+        // 學生輸入發送邏輯
         // =====================================================
-        function submitStudentWord() {
+        function submitStudentWord(e) {
             const wordInput = document.getElementById('student-word');
             const word = wordInput.value.trim();
+            const btn = document.getElementById('btn-submit');
 
             if (!word) {
-                showToast('⚠️ 請先輸入詞彙喔！', 'warning');
-                return;
-            }
-            if (word.length > 15) {
-                showToast('⚠️ 詞彙最多15個字！', 'warning');
+                showToast('⚠️ 請先輸入你想說的話喔！', 'warning');
+                wordInput.focus();
                 return;
             }
 
             if (!firebaseDb || !isCloudConnected) {
-                // Offline mode fallback
-                const tempMap = {};
-                wordList.forEach(item => { tempMap[item[0]] = item[1]; });
-                tempMap[word] = (tempMap[word] || 0) + 1;
-                wordList = Object.keys(tempMap).map(k => [k, tempMap[k]]).sort((a, b) => b[1] - a[1]);
-                document.getElementById('cloud-word-count').innerText = wordList.reduce((s, w) => s + w[1], 0);
-                redrawCloud();
-                wordInput.value = '';
-                showToast(`📝 (單機) 已送出「${word}」`, 'success');
+                showToast(`⚠️ 目前尚未連線到雲端資料庫`, 'error');
                 return;
             }
 
-            const btn = document.getElementById('btn-submit');
+            const rect = btn.getBoundingClientRect();
+            createParticle(rect.left + rect.width / 2, rect.top, "✨ 送出", "#22d3ee");
+
             btn.disabled = true;
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
 
@@ -554,75 +622,95 @@
                 timestamp: firebase.database.ServerValue.TIMESTAMP
             }).then(() => {
                 wordInput.value = '';
-                showToast(`🎉 成功傳送「${word}」！`, 'success');
+                showToast(`🎉 成功發送：「${word}」！`, 'success');
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> 送出';
+                btn.innerHTML = '送出';
+                wordInput.focus();
             }).catch(err => {
                 showToast(`❌ 傳送失敗：${err.message}`, 'error');
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> 送出';
+                btn.innerHTML = '送出';
             });
         }
 
-        // Enter key support for student input
         document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('student-word').addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') submitStudentWord();
+                if (e.key === 'Enter') submitStudentWord(e);
             });
         });
 
         // =====================================================
-        // Clear Cloud Data (Teacher only)
+        // 清空資料 (教師權限)
         // =====================================================
         function clearCloudData() {
-            if (!firebaseDb) {
-                wordList = [];
-                document.getElementById('cloud-word-count').innerText = '0';
-                redrawCloud();
-                showToast('🗑️ (單機) 資料已清空', 'success');
+            const userInput = prompt("🔒 教師安全鎖：\n請輸入密碼以清空全班資料 (動作無法復原)");
+            
+            if (userInput === null) return; 
+            
+            if (userInput !== ADMIN_PWD) {
+                showToast('❌ 密碼錯誤！保護機制啟動。', 'error');
                 return;
             }
-            if (confirm("⚠️ 確定要清空雲端所有詞彙資料嗎？\n此動作無法復原！")) {
-                firebaseDb.ref('words').set(null).then(() => {
-                    showToast('🗑️ 雲端資料已清空！', 'success');
-                });
-            }
+
+            if (!firebaseDb) return;
+            
+            firebaseDb.ref('words').set(null).then(() => {
+                showToast('🗑️ 全班資料已成功歸零，準備迎接新挑戰！', 'success');
+            }).catch(err => {
+                showToast(`❌ 清空失敗：${err.message}`, 'error');
+            });
         }
 
         // =====================================================
-        // Export Canvas to PNG
+        // 匯出 PNG 截圖
         // =====================================================
         function downloadPNG() {
-            const image = canvas.toDataURL("image/png").replace("image/png", "image/octet-stream");
+            const exportCanvas = document.createElement('canvas');
+            exportCanvas.width = canvas.width;
+            exportCanvas.height = canvas.height;
+            const ctx = exportCanvas.getContext('2d');
+            ctx.fillStyle = '#1e293b'; 
+            ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+            ctx.drawImage(canvas, 0, 0);
+
+            const image = exportCanvas.toDataURL("image/png").replace("image/png", "image/octet-stream");
             const link = document.createElement('a');
-            link.download = `wordcloud_${new Date().toISOString().slice(0, 10)}.png`;
+            link.download = `雲教室互動紀錄_v1.0.4_${new Date().toISOString().slice(0, 10)}.png`;
             link.href = image;
             link.click();
+            showToast('📸 圖片截取成功！', 'success');
         }
 
         // =====================================================
-        // Toast Notification Helper
+        // Toast 提示訊息
         // =====================================================
         function showToast(message, type = 'success') {
             const toast = document.getElementById('toast');
             const colors = {
-                success: 'bg-teal-600',
-                warning: 'bg-amber-500',
-                error: 'bg-red-500'
+                success: 'bg-emerald-600 shadow-emerald-900/50',
+                warning: 'bg-orange-500 shadow-orange-900/50',
+                error: 'bg-rose-600 shadow-rose-900/50'
             };
-            toast.className = `toast ${colors[type] || 'bg-teal-600'} text-white`;
+            toast.className = `toast ${colors[type] || 'bg-cyan-600'} text-white shadow-xl`;
             toast.innerText = message;
             toast.classList.add('show');
-            setTimeout(() => toast.classList.remove('show'), 2500);
+            setTimeout(() => toast.classList.remove('show'), 3000);
         }
 
         // =====================================================
-        // Initialize on Load
+        // 初始載入設定
         // =====================================================
         window.onload = function() {
             resizeCanvas();
-            generateLocalCloud();    // Show default local cloud
-            initFirebase();          // Auto-connect Firebase
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('tab') === 'cloud') {
+                switchTab('cloud');
+            } else {
+                generateLocalCloud();
+            }
+            
+            initFirebase();
         };
     </script>
 </body>
